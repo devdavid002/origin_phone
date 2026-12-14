@@ -157,15 +157,37 @@
     return `<div class="ap">${header(who(p.number), { action: known ? 'callNum' : 'contactNew', val: p.number, icon: known ? 'phone' : 'plus' })}<div class="chat" id="chat">${msgs ? (msgs.length ? msgs.map(bubble).join('') : empty('Kezdd el a beszélgetést.')) : ''}</div><div class="compose"><button data-a="gps" data-v="${esc(p.number)}" title="Helyzet küldése">${svg('pin')}</button><button data-a="pickFor" data-v="msg" data-n="${esc(p.number)}" title="Kép küldése">${svg('image')}</button><input id="msgIn" maxlength="${D.maxMessage || 300}" placeholder="Üzenet"><button class="s" data-a="send" data-v="${esc(p.number)}">${svg('send')}</button></div></div>`;
   };
 
+  const BK = { in: '#30d158', deposit: '#30d158', tin: '#30d158', interest: '#2ec4c4', unsave: '#2ec4c4', save: '#2ec4c4', out: '#ff453a', fee: '#ff453a', tout: '#0a84ff', withdraw: '#ff9f0a', loan: '#bf5af2', repay: '#bf5af2', socin: '#ff9f0a', socout: '#ff9f0a' };
+  const txRow = (h) => {
+    const c = BK[h.kind] || (h.amount > 0 ? '#30d158' : '#8e8e93');
+    return `<div class="row st"><span class="sic" style="--c:${c}">${isvg(h.amount > 0 ? 'arrdown' : 'up')}</span><div class="g"><b>${esc(h.label)}</b><small>${esc(h.other ? h.other + ' · ' : '')}${esc(h.at)}</small></div><span class="r ${h.amount > 0 ? 'ok' : ''}">${h.amount > 0 ? '+' : '−'}${money(Math.abs(h.amount))}</span></div>`;
+  };
+
   V.bank = () => {
     const b = D.bank || { balance: 0, history: [] };
-    const hist = b.history.length ? b.history.map((h) => `<div class="row st"><div class="g"><b>${esc(h.label)}</b><small>${esc(h.at)}</small></div><span class="r ${h.amount > 0 ? 'ok' : 'bad'}">${h.amount > 0 ? '+' : '−'}${money(Math.abs(h.amount))}</span></div>`).join('') : empty('Nincs tranzakció.');
-    return `<div class="ap">${header('Bank')}<div class="ab"><div class="card"><div class="card-t"><span>ORIGIN BANK</span><i></i></div><small>Számlaegyenleg</small><b>${money(b.balance)}</b><span>${esc(D.name)}</span></div><div class="acts"><button class="btn" data-a="go" data-v="transfer">${svg('send')}Utalás</button>${D.apps && D.apps.bills ? `<button class="btn ghost" data-a="go" data-v="bills">${svg('note')}Számlák</button>` : ''}</div><div class="sec">Tranzakciók</div>${hist}</div></div>`;
+    const hist = (b.history || []).length ? b.history.slice(0, 8).map(txRow).join('') : empty('Nincs tranzakció.');
+    const mini = (l, v, c) => `<div class="bmini"><small>${l}</small><b style="${c ? 'color:' + c : ''}">${v}</b></div>`;
+    return `<div class="ap">${header('Bank')}<div class="ab"><div class="card"><div class="card-t"><span>${esc((b.bankName || 'Origin Bank').toUpperCase())}</span><i></i></div><small>Számlaegyenleg</small><b>${money(b.balance)}</b><span>${esc(D.name)}${b.number ? ' · ' + esc(b.number) : ''}</span></div>${b.linked ? `<div class="bminis">${mini('Készpénz', money(b.cash))}${b.savingsRate != null ? mini('Megtakarítás', money(b.savings), 'var(--ok)') : ''}${b.debt > 0 ? mini('Tartozás', money(b.debt), '#bf5af2') : ''}</div>` : ''}<div class="bacts"><button data-a="go" data-v="transfer"><i class="pri">${svg('send')}</i>Utalás</button>${b.canSave ? `<button data-a="go" data-v="bankSave"><i>${isvg('arrdown')}</i>Megtakarítás</button>` : ''}${b.linked ? `<button data-a="go" data-v="bankHist"><i>${svg('note')}</i>Kivonat</button>` : ''}${D.apps && D.apps.bills ? `<button data-a="go" data-v="bills"><i>${svg('wallet')}</i>Számlák</button>` : ''}</div><div class="sec sech"><span>Tranzakciók</span>${b.linked ? '<button data-a="go" data-v="bankHist">Összes</button>' : ''}</div>${hist}</div></div>`;
+  };
+
+  V.bankHist = (p) => {
+    if (!p.list) { rpc('bankHistory').then((r) => { if (r && cur().v === 'bankHist') { cur().p.list = r.list || []; render(); } }); }
+    const f = p.f || 'all';
+    const list = (p.list || []).filter((h) => f === 'all' || (f === 'in' ? h.amount > 0 : h.amount < 0));
+    return `<div class="ap">${header('Kivonat')}${tabs([['all', 'Mind'], ['in', 'Bejövő'], ['out', 'Kimenő']], f, 'bankFilter')}<div class="ab">${p.list ? (list.length ? list.map(txRow).join('') : empty('Nincs tranzakció.')) : empty('Betöltés...')}</div></div>`;
+  };
+
+  V.bankSave = () => {
+    const b = D.bank || {};
+    const daily = Math.floor((b.savings || 0) * (b.savingsRate || 0) / 100);
+    return `<div class="ap">${header('Megtakarítás')}<div class="ab"><div class="big"><small>Megtakarítás</small><b>${money(b.savings)}</b><span>Napi ${b.savingsRate}% kamat · kb. ${money(daily)} / nap</span></div><div class="pad"><label class="f"><span>Összeg ($)</span><input id="svAmt" type="number" min="1"></label><p class="hint">Folyószámla: ${money(b.balance)}</p><div class="acts" style="padding:0"><button class="btn" data-a="bankSaveGo" data-v="in">Megtakarításba</button><button class="btn ghost" data-a="bankSaveGo" data-v="out">Folyószámlára</button></div></div></div></div>`;
   };
 
   V.transfer = (p) => {
+    const b = D.bank || {};
+    if (b.linked && !b.canTransfer) return `<div class="ap">${header('Utalás')}<div class="ab">${empty('Átutalást csak bankfiókban indíthatsz.')}</div></div>`;
     const opts = (D.contacts || []).map((c) => `<option value="${esc(c.number)}">${esc(c.name)}</option>`).join('');
-    return `<div class="ap">${header('Utalás')}<div class="ab pad">${opts ? `<label class="f"><span>Névjegyből</span><select id="trPick"><option value="">Válassz...</option>${opts}</select></label>` : ''}<label class="f"><span>Telefonszám</span><input id="trNum" maxlength="15" value="${esc(p.number || '')}"></label><label class="f"><span>Összeg ($)</span><input id="trAmt" type="number" min="1" max="${D.maxTransfer}"></label><label class="f"><span>Közlemény</span><input id="trNote" maxlength="60"></label><p class="hint">Egyenleg: ${money(D.bank.balance)}</p><button class="btn w" data-a="transferSend">Utalás</button></div></div>`;
+    return `<div class="ap">${header('Utalás')}<div class="ab pad">${opts ? `<label class="f"><span>Névjegyből</span><select id="trPick"><option value="">Válassz...</option>${opts}</select></label>` : ''}<label class="f"><span>${b.linked ? 'Telefonszám vagy számlaszám' : 'Telefonszám'}</span><input id="trNum" maxlength="20" value="${esc(p.number || '')}" placeholder="${b.linked ? '555 1234 vagy ' + esc(b.prefix || 'OR') + ' 1234 5678' : ''}"></label><div id="trWho" class="trwho"></div><label class="f"><span>Összeg ($)</span><input id="trAmt" type="number" min="1" max="${b.transferMax || D.maxTransfer}"></label><label class="f"><span>Közlemény</span><input id="trNote" maxlength="60" placeholder="Nem kötelező"></label>${b.linked && b.fee ? `<div class="kvs" id="trSum"></div>` : ''}<p class="hint">Egyenleg: ${money(b.balance)}</p><button class="btn w" data-a="transferSend">Utalás</button></div></div>`;
   };
 
   V.bills = (p) => {
@@ -276,6 +298,7 @@
     music: 'M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
     tick: 'M5 12.5l4.5 4.5L19 7.5',
     up: 'M12 19V5M6 11l6-6 6 6',
+    arrdown: 'M12 5v14M6 13l6 6 6-6',
   };
   const isvg = (k) => `<svg viewBox="0 0 24 24" class="st"><path d="${IC[k] || ''}"/></svg>`;
 
@@ -366,7 +389,7 @@
     const cards = list.map((n) => notifCard(n, prev, mode === 'peek' ? 'x' : 'nOpen')).join('');
     const more = mode !== 'peek' && notifs.length > 5 ? `<div class="ls-more">+${notifs.length - 5} további értesítés</div>` : '';
     const wx = WX[weather] || WX.CLEAR;
-    return `<div class="ls-top">${mode === 'peek' ? '' : `<div class="ls-lk">${isvg('lock')}</div>`}<span>${esc(dateStr())}</span><b>${esc(clock)}</b>${mode === 'peek' ? '' : `<em>${isvg(wx[1])}${esc(wx[0])} · ${esc(UI().city || '')}</em>`}</div><div class="ls-list">${cards}${more}</div>${mode === 'peek' ? '' : `<div class="ls-bot"><button class="ls-btn${S().dnd ? ' on' : ''}" data-a="ccTog" data-v="dnd">${isvg('moon')}</button><span>${isvg('up')}Húzd fel a feloldáshoz</span><button class="ls-btn" data-a="lsCam">${svg('camera')}</button></div>`}`;
+    return `<div class="ls-top">${mode === 'peek' ? '' : `<div class="ls-lk">${isvg('lock')}</div>`}<span>${esc(dateStr())}</span><b data-clock>${esc(clock)}</b>${mode === 'peek' ? '' : `<em>${isvg(wx[1])}${esc(wx[0])} · ${esc(UI().city || '')}</em>`}</div><div class="ls-list">${cards}${more}</div>${mode === 'peek' ? '' : `<div class="ls-bot"><button class="ls-btn${S().dnd ? ' on' : ''}" data-a="ccTog" data-v="dnd">${isvg('moon')}</button><span>${isvg('up')}Húzd fel a feloldáshoz</span><button class="ls-btn" data-a="lsCam">${svg('camera')}</button></div>`}`;
   }
 
   function renderLock() {
@@ -434,14 +457,14 @@
   function sheetHtml(k) {
     if (k === 'nc') {
       const list = notifs.length ? notifs.map((n) => notifCard(n, st2prev(), 'nOpen')).join('') : '<div class="nc-empty">Nincsenek értesítések</div>';
-      return `<div class="nc-top"><b>${esc(clock)}</b><span>${esc(dateStr())}</span></div><div class="nc-h"><b>Értesítések</b>${notifs.length ? '<button data-a="nClear">Törlés</button>' : ''}</div><div class="nc-list">${list}</div><div class="sh-grab" data-a="sheetClose"></div>`;
+      return `<div class="nc-top"><b data-clock>${esc(clock)}</b><span>${esc(dateStr())}</span></div><div class="nc-h"><b>Értesítések</b>${notifs.length ? '<button data-a="nClear">Törlés</button>' : ''}</div><div class="nc-list">${list}</div><div class="sh-grab" data-a="sheetClose"></div>`;
     }
     const st = S();
     const tg = (key, ic, label, on) => `<button class="cc-t${on ? ' on' : ''}" data-a="ccTog" data-v="${key}">${isvg(ic)}<span>${label}</span></button>`;
     const sl = (key, ic, v) => `<div class="cc-sl" data-k="${key}"><div class="cc-fill" style="height:${Math.round(v * 100)}%"></div>${isvg(ic)}</div>`;
     const sc = (app) => `<button class="cc-s" data-a="ccApp" data-v="${app}">${asvg(APPS[app].icon)}</button>`;
     const wx = WX[weather] || WX.CLEAR;
-    return `<div class="cc-grid"><div class="cc-box cc-tgs">${tg('silent', st.silent ? 'belloff' : 'bell', 'Néma', st.silent)}${tg('dnd', 'moon', 'Fókusz', st.dnd)}${tg('light', 'sun', 'Világos', st.light)}${tg('streamer', st.streamer ? 'eyeoff' : 'eye', 'Streamer', st.streamer)}</div><div class="cc-box cc-info"><small>${esc(UI().carrier || '')}</small><b>${esc(clock)}</b><span>${isvg(wx[1])}${esc(wx[0])}</span></div>${sl('bright', 'sun', (brightness - 0.35) / 0.65)}${sl('volume', 'vol', (st.volume == null ? 70 : st.volume) / 100)}<div class="cc-box cc-scs">${sc('camera')}${sc('calc')}${sc('notes')}${sc('settings')}</div></div><div class="sh-grab" data-a="sheetClose"></div>`;
+    return `<div class="cc-grid"><div class="cc-box cc-tgs">${tg('silent', st.silent ? 'belloff' : 'bell', 'Néma', st.silent)}${tg('dnd', 'moon', 'Fókusz', st.dnd)}${tg('light', 'sun', 'Világos', st.light)}${tg('streamer', st.streamer ? 'eyeoff' : 'eye', 'Streamer', st.streamer)}</div><div class="cc-box cc-info"><small>${esc(UI().carrier || '')}</small><b data-clock>${esc(clock)}</b><span>${isvg(wx[1])}${esc(wx[0])}</span></div>${sl('bright', 'sun', (brightness - 0.35) / 0.65)}${sl('volume', 'vol', (st.volume == null ? 70 : st.volume) / 100)}<div class="cc-box cc-scs">${sc('camera')}${sc('calc')}${sc('notes')}${sc('settings')}</div></div><div class="sh-grab" data-a="sheetClose"></div>`;
   }
 
   function refreshLayers() {
@@ -473,6 +496,7 @@
 
   function applyBright() { $('dim').style.opacity = String(1 - brightness); }
 
+  let dragging = false;
   function bindSliders() {
     document.querySelectorAll('.cc-sl').forEach((el) => {
       el.onmousedown = (e) => {
@@ -484,8 +508,9 @@
           else { D.settings.volume = Math.round(f * 100); clearTimeout(setT); setT = setTimeout(() => saveSettings({ volume: D.settings.volume }, true), 400); }
         };
         set(e);
+        dragging = true;
         const mv = (ev) => set(ev);
-        const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); if (el.dataset.k === 'volume') SND.notif(); };
+        const up = () => { dragging = false; document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); if (el.dataset.k === 'volume') SND.notif(); };
         document.addEventListener('mousemove', mv);
         document.addEventListener('mouseup', up);
       };
@@ -524,7 +549,7 @@
     const night = hour() >= 20 || hour() < 6;
     const bal = D.bank ? D.bank.balance : 0;
     const last = D.bank && D.bank.history && D.bank.history[0];
-    return `<div class="wdg"><div class="wg wx ${night ? 'night' : ''} ${wx[1]}"><small>${esc(UI().city || '')}</small><b>${esc(clock)}</b><span>${isvg(wx[1])}</span><em>${esc(wx[0])}</em></div><div class="wg wb" data-a="app" data-v="bank"><small>${asvg('bank')}Egyenleg</small><b class="${money(bal).length > 10 ? 'sm' : ''}">${S().streamer ? '••••••' : money(bal)}</b>${last ? `<em class="${last.amount > 0 ? 'ok' : ''}">${last.amount > 0 ? '+' : '−'}${money(Math.abs(last.amount)).replace('$', '$')}</em><span>${esc(String(last.label || '').slice(0, 28))}</span>` : '<span>Nincs friss tranzakció</span>'}</div></div>`;
+    return `<div class="wdg"><div class="wg wx ${night ? 'night' : ''} ${wx[1]}"><small>${esc(UI().city || '')}</small><b data-clock>${esc(clock)}</b><span>${isvg(wx[1])}</span><em>${esc(wx[0])}</em></div><div class="wg wb" data-a="app" data-v="bank"><small>${asvg('bank')}Egyenleg</small><b class="${money(bal).length > 10 ? 'sm' : ''}">${S().streamer ? '••••••' : money(bal)}</b>${last ? `<em class="${last.amount > 0 ? 'ok' : ''}">${last.amount > 0 ? '+' : '−'}${money(Math.abs(last.amount)).replace('$', '$')}</em><span>${esc(String(last.label || '').slice(0, 28))}</span>` : '<span>Nincs friss tranzakció</span>'}</div></div>`;
   }
 
   V.setSounds = () => {
@@ -712,7 +737,33 @@
       };
     }
     if (c.v === 'status') loadStatus();
-    if (c.v === 'transfer') { const pk = $('trPick'); if (pk) pk.onchange = () => { if (pk.value) $('trNum').value = pk.value; }; }
+    if (c.v === 'transfer') {
+      const b = D.bank || {};
+      const pk = $('trPick'), num = $('trNum'), amt = $('trAmt');
+      let lt = 0;
+      const look = () => {
+        if (!b.linked || !num) return;
+        clearTimeout(lt);
+        const v = num.value.trim();
+        const w = $('trWho');
+        if (!v) { w.innerHTML = ''; return; }
+        lt = setTimeout(async () => {
+          const r = await rpc('bankLookup', { to: v });
+          if (!$('trNum') || $('trNum').value.trim() !== v) return;
+          w.innerHTML = r && r.ok ? `<span class="ok">✓ ${esc(r.name)}${r.number ? ' · ' + esc(r.number) : ''}</span>` : `<span class="bad">${esc((r && r.error) || 'Nem található.')}</span>`;
+        }, 450);
+      };
+      const sum = () => {
+        const el = $('trSum'); if (!el || !b.fee) return;
+        const a = Math.max(0, Number(amt.value) || 0);
+        const f = a > 0 ? Math.floor(Math.min(b.fee.max, Math.max(b.fee.min, a * b.fee.percent / 100))) : 0;
+        el.innerHTML = `<div><span>Utalási díj</span><b>${money(f)}</b></div><div><span>Összesen</span><b>${money(a + f)}</b></div>`;
+      };
+      if (pk) pk.onchange = () => { if (pk.value) { num.value = pk.value; look(); } };
+      if (num) num.oninput = look;
+      if (amt) amt.oninput = sum;
+      sum(); if (num && num.value) look();
+    }
   }
 
   let statusT = 0;
@@ -847,7 +898,16 @@
     transferSend: async () => {
       const r = await rpc('transfer', { number: $('trNum').value, amount: Number($('trAmt').value), note: $('trNote').value });
       if (!r || !r.ok) return toast((r && r.error) || 'Sikertelen utalás.');
-      D.bank = r.bank; toast('Utalás elküldve.'); back();
+      D.bank = r.bank; SND.ui('ui_send'); toast(r.message || 'Utalás elküldve.'); back();
+    },
+    bankFilter: (v) => { cur().p.f = v; render(); },
+    bankSaveGo: async (v) => {
+      const amount = Number(($('svAmt') || {}).value) || 0;
+      if (amount < 1) return toast('Adj meg egy összeget.');
+      const r = await rpc('bankSave', { amount, out: v === 'out' });
+      if (!r || !r.ok) return toast((r && r.error) || 'Nem sikerült.');
+      if (r.bank) D.bank = r.bank;
+      toast(r.message || 'Kész.'); render();
     },
     payBill: async (v, el) => pay(v, el.dataset.t, false),
     payFine: async (v, el) => pay(v, el.dataset.t, true),
@@ -1165,10 +1225,15 @@
       case 'clock': {
         const nc = `${String(m.h).padStart(2, '0')}:${String(m.m).padStart(2, '0')}`;
         const nw = m.w || weather;
-        const changed = nc !== clock || nw !== weather;
+        const wch = nw !== weather;
         clock = nc; weather = nw;
         $('clock').textContent = clock;
-        if (changed && open) { if (cur().v === 'home') render(); refreshLayers(); }
+        document.querySelectorAll('[data-clock]').forEach((e) => { e.textContent = clock; });
+        if (wch && open) {
+          const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName);
+          if (cur().v === 'home' && !typing && !(($('hsIn') || {}).value)) render();
+          if (!dragging) refreshLayers();
+        }
         break;
       }
       case 'call': {
