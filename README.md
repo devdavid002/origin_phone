@@ -5,7 +5,7 @@
 **Ingyenes, nyílt forráskódú, iOS 18 stílusú telefon ESX Legacy szerverekhez.**
 **Free, open-source, iOS 18 style smartphone for ESX Legacy servers.**
 
-Made by **Origin Shop (FIVEM READY SCRIPT)** · License: MIT
+Made by **Origin Shop (FIVEM READY SCRIPT)** · License: MIT · [Discord](https://discord.gg/GVmRFkWT42)
 
 [Magyar](#magyar) · [English](#english)
 
