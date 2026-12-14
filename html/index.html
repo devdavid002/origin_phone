@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>origin_phone</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="cam" class="cam hidden">
+  <div class="cam-grid"><i></i><i></i><i></i><i></i></div>
+  <div class="cam-top"><span class="cam-rec"></span><b id="camMode">Kamera</b></div>
+  <div class="cam-note" id="camNote"></div>
+  <div class="cam-keys"><div><kbd>Bal klikk</kbd><span>Fotó</span></div><div><kbd>E</kbd><span>Szelfi</span></div><div><kbd>Jobb klikk</kbd><span>Kilépés</span></div></div>
+  <div class="cam-flash" id="camFlash"></div>
+</div>
+<div id="peek" class="peek"></div>
+<div id="phone" class="phone hidden">
+  <div class="island" id="island" data-a="island"></div>
+  <div class="screen" id="screen">
+    <div class="sbar"><b id="clock">12:00</b><span class="si"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="5" y="5.5" width="3" height="6.5" rx=".8"/><rect x="10" y="3" width="3" height="9" rx=".8"/><rect x="15" y="0" width="3" height="12" rx=".8"/></svg><svg viewBox="0 0 16 12"><path d="M8 2.4c2.2 0 4.2.8 5.8 2.2l1.2-1.3C13.1 1.6 10.6.6 8 .6S2.9 1.6 1 3.3l1.2 1.3C3.8 3.2 5.8 2.4 8 2.4Zm0 3.4c1.3 0 2.5.5 3.4 1.2l1.2-1.3A7 7 0 0 0 8 4c-1.7 0-3.3.6-4.6 1.7L4.6 7C5.5 6.3 6.7 5.8 8 5.8Zm0 3.3c-.6 0-1.1.2-1.5.5L8 11.3l1.5-1.7c-.4-.3-.9-.5-1.5-.5Z"/></svg><svg viewBox="0 0 27 13" class="bat"><rect x=".5" y=".5" width="23" height="12" rx="3.6" fill="none" stroke="currentColor" opacity=".4"/><rect x="2.3" y="2.3" width="17" height="8.4" rx="2"/><path d="M25 4.4v4.2c.8-.3 1.4-1.1 1.4-2.1S25.8 4.7 25 4.4Z" opacity=".45"/></svg></span></div>
+    <div class="sbz l" data-a="nc"></div><div class="sbz r" data-a="cc"></div>
+    <div id="view" class="view"></div>
+    <div id="lockL" class="lockl hidden"></div>
+    <div id="overlay" class="overlay hidden"></div>
+    <div id="sheet" class="sheet"></div>
+    <div id="banner" class="banner"></div>
+    <div id="hud" class="hud"></div>
+    <div id="peekL" class="peekl"></div>
+    <div class="nav"><button data-a="navHome" class="hind" title="Kezdőképernyő"></button></div>
+    <div id="dim" class="dim"></div>
+  </div>
+</div>
+<script src="shot.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
