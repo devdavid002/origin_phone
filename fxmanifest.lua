@@ -21,6 +21,7 @@ server_scripts {
     'server_courier.lua',
     'server_fuel.lua',
     'server_version.lua',
+    'server_test.lua',
 }
 
 ui_page 'html/index.html'
@@ -29,6 +30,7 @@ files {
     'html/index.html',
     'html/style.css',
     'html/app.js',
+    'html/shot.js',
     'html/wp/*.jpg',
     'html/sounds/*.ogg',
     'html/fonts/*.woff2',
