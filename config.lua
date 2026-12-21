@@ -1,5 +1,16 @@
 Config = {}
 
+Config.Locale = 'en'
+
+Config.GitHub = {
+    enabled = true,
+    repo = 'devdavid002/origin_phone',
+    intervalHours = 6,
+    changelogLines = 5,
+    notifyAdmins = true,
+    adminGroups = { 'admin', 'superadmin' },
+}
+
 Config.TestMode = false
 Config.TestNumber = '5550000'
 Config.TestName = 'Teszt Elek'
@@ -40,6 +51,7 @@ Config.NotifSounds = {
 }
 
 Config.MaxTransfer = 1000000
+Config.UseOriginBank = true
 Config.MessageLength = 300
 
 Config.Upload = 'builtin'
@@ -84,6 +96,7 @@ Config.Wallpapers = {
     { id = 'ocean',  label = 'Óceán' },
     { id = 'grafit', label = 'Grafit' },
     { id = 'paszt',  label = 'Pasztell' },
+    { id = 'ios-18' , label = 'IOS 18'},
 }
 
 Config.Courier = {

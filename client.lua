@@ -81,7 +81,7 @@ local function preload()
         local data = rpc('load', {})
         preloading = false
         if not data or data.error then SendNUIMessage({ type = 'reset' }) return end
-        SendNUIMessage({ type = 'preload', data = data })
+        SendNUIMessage({ type = 'preload', data = data, lang = Config.Locale })
     end)
 end
 
@@ -91,10 +91,10 @@ local function open(slot, app)
     if isOpen or camOn or IsPauseMenuActive() or IsEntityDead(PlayerPedId()) or LocalPlayer.state.downed or LocalPlayer.state.cuffed then return end
     local data = rpc('load', { slot = slot })
     if not data then return end
-    if data.error then ESX.ShowNotification(data.error) return end
+    if data.error then ESX.ShowNotification(_T(data.error)) return end
     isOpen = true
     SetNuiFocus(true, true)
-    SendNUIMessage({ type = 'open', data = data, app = app, h = GetClockHours(), m = GetClockMinutes() })
+    SendNUIMessage({ type = 'open', data = data, app = app, lang = Config.Locale, h = GetClockHours(), m = GetClockMinutes() })
     sendClock()
     updateAnim()
 end
@@ -183,14 +183,14 @@ local function capture()
     if GetResourceState('screenshot-basic') ~= 'started' then
         PlaySoundFrontend(-1, 'Camera_Shoot', 'Phone_Soundset_Franklin', true)
         SendNUIMessage({ type = 'camFlash' })
-        SendNUIMessage({ type = 'camNote', text = 'A fotó mentéséhez a screenshot-basic resource szükséges.' })
+        SendNUIMessage({ type = 'camNote', text = _T('A fotó mentéséhez a screenshot-basic resource szükséges.') })
         return
     end
     uploadWait = promise.new()
     TriggerServerEvent('origin_phone:uploadTarget')
     local r = Citizen.Await(uploadWait)
     if not r.target then
-        if r.err then ESX.ShowNotification(r.err) end
+        if r.err then ESX.ShowNotification(_T(r.err)) end
         return
     end
     PlaySoundFrontend(-1, 'Camera_Shoot', 'Phone_Soundset_Franklin', true)
@@ -202,14 +202,14 @@ local function capture()
     exports['screenshot-basic']:requestScreenshotUpload(r.target, 'files[]', { encoding = 'jpg', quality = 0.85 }, function(data)
         local ok, res = pcall(json.decode, data or '')
         local url = ok and res and res.attachments and res.attachments[1] and res.attachments[1].url
-        if url then TriggerServerEvent('origin_phone:photoUploaded', url) else ESX.ShowNotification('Nem sikerült feltölteni a képet.') end
+        if url then TriggerServerEvent('origin_phone:photoUploaded', url) else ESX.ShowNotification(_T('Nem sikerült feltölteni a képet.')) end
     end)
 end
 
 local function camera()
     if camOn then return end
     if IsPedInAnyVehicle(PlayerPedId(), false) and GetPedInVehicleSeat(GetVehiclePedIsIn(PlayerPedId(), false), -1) == PlayerPedId() then
-        return ESX.ShowNotification('Vezetés közben nem fényképezhetsz.')
+        return ESX.ShowNotification(_T('Vezetés közben nem fényképezhetsz.'))
     end
     close()
     Wait(100)
@@ -267,6 +267,15 @@ end
 RegisterNUICallback('rpc', function(d, cb)
     CreateThread(function()
         local r = rpc(d.name, d.data)
+        if d.name == 'fuelInfo' and type(r) == 'table' and r.stations then
+            local me = GetEntityCoords(PlayerPedId())
+            for _, st in ipairs(r.stations) do
+                st.zone = GetLabelText(GetNameOfZone(st.x + 0.0, st.y + 0.0, st.z + 0.0))
+                st.street = GetStreetNameFromHashKey((GetStreetNameAtCoord(st.x + 0.0, st.y + 0.0, st.z + 0.0)))
+                st.dist = math.floor(#(vector2(st.x, st.y) - vector2(me.x, me.y)))
+            end
+            table.sort(r.stations, function(a, b) return a.dist < b.dist end)
+        end
         if d.name == 'garage' and type(r) == 'table' then
             for _, v in ipairs(r) do v.name = modelName(v.model) end
         elseif d.name == 'locate' and type(r) == 'table' and r.ok then
@@ -431,3 +440,4 @@ exports('useItem', function(_, slot)
     if isOpen then close() return end
     CreateThread(function() open(type(slot) == 'table' and slot.slot or nil) end)
 end)
+

@@ -489,7 +489,23 @@ local function callsOf(number)
     ]], { number, number }) or {}
 end
 
+local function linkedBank() return Config.UseOriginBank ~= false and GetResourceState('origin_bank') == 'started' end
+
 local function bankOf(src)
+    if linkedBank() then
+        local ok, o = pcall(function() return exports.origin_bank:Mobile(src, 'overview') end)
+        if ok and type(o) == 'table' and not o.error then
+            local hist = {}
+            for _, h in ipairs(o.recent or {}) do
+                hist[#hist + 1] = { amount = tonumber(h.amount) or 0, label = h.label or '', other = h.other, kind = h.kind, at = tostring(h.at or ''):sub(1, 17) }
+            end
+            return {
+                linked = true, balance = o.bank, cash = o.cash, savings = o.savings, debt = o.debt, number = o.number,
+                bankName = o.brand and o.brand.name or 'Origin Bank', fee = o.fee, transferMax = o.transferMax,
+                canTransfer = o.mobileTransfer, canSave = o.mobileSavings, savingsRate = o.savingsRate, prefix = o.prefix, history = hist,
+            }
+        end
+    end
     local x = ESX.GetPlayerFromId(src)
     local history = MySQL.query.await('SELECT amount, label, DATE_FORMAT(created_at, "%m.%d. %H:%i") AS at FROM origin_phone_bank WHERE identifier = ? ORDER BY id DESC LIMIT 20', { x.identifier }) or {}
     return { balance = x.getAccount('bank').money, history = history }
@@ -523,6 +539,7 @@ Phone.ui = function()
         key = Config.OpenKey,
         ringtones = Config.Ringtones,
         notifSounds = Config.NotifSounds,
+        lang = Config.Locale,
     }
 end
 
@@ -587,6 +604,7 @@ rpc.load = function(src, d)
             gov = true,
             bills = started('origin_szamla'),
             camera = true,
+            fuel = started('origin_fuel'),
         },
         adFee = Config.Ads.fee,
         adLength = Config.Ads.length,
@@ -775,7 +793,45 @@ end
 rpc.calls = function(src) return callsOf(numberOf[src]) end
 rpc.threads = function(src) return threadsOf(numberOf[src]) end
 
-rpc.transfer = function(src, d)
+local function bankTarget(input)
+    input = tostring(input or ''):gsub('%s', ''):upper()
+    local digitsOnly = input:gsub('%D', '')
+    if input:match('^%a+%d+$') then return input end
+    if digitsOnly ~= '' and #digitsOnly == Config.NumberLength then
+        local owner = identifierOf(digitsOnly)
+        if not owner then return nil, 'Ehhez a telefonszámhoz nem tartozik bankszámla.' end
+        local acc = MySQL.scalar.await('SELECT number FROM origin_bank_accounts WHERE identifier = ?', { owner })
+        if not acc then return nil, 'A címzettnek még nincs bankszámlája.' end
+        return acc
+    end
+    return nil, 'Adj meg telefonszámot vagy számlaszámot.'
+end
+
+rpc.bankLookup = function(src, d)
+    if not linkedBank() then return { error = 'Nem elérhető.' } end
+    local to, err = bankTarget(d.to)
+    if not to then return { error = err } end
+    return exports.origin_bank:Mobile(src, 'lookup', { to = to })
+end
+
+rpc.bankSave = function(src, d)
+    if not linkedBank() then return { error = 'Nem elérhető.' } end
+    local r = exports.origin_bank:Mobile(src, 'save', { amount = tonumber(d.amount), out = d.out == true })
+    if r and r.ok then r.bank = bankOf(src) end
+    return r
+end
+
+rpc.bankHistory = function(src)
+    if not linkedBank() then return { list = (bankOf(src) or {}).history or {} } end
+    local r = exports.origin_bank:Mobile(src, 'history', {})
+    local out = {}
+    for _, h in ipairs((r and r.list) or {}) do
+        out[#out + 1] = { amount = tonumber(h.amount) or 0, label = h.label or '', other = h.other, kind = h.kind, at = tostring(h.at or ''):sub(1, 17) }
+    end
+    return { list = out }
+end
+
+local function legacyTransfer(src, d)
     local x = ESX.GetPlayerFromId(src)
     local to = digits(d.number)
     local amount = math.floor(tonumber(d.amount) or 0)
@@ -798,6 +854,15 @@ rpc.transfer = function(src, d)
     MySQL.insert('INSERT INTO origin_phone_bank (identifier, amount, label) VALUES (?, ?, ?)', { x.identifier, -amount, 'Utalás: ' .. to .. label })
     MySQL.insert('INSERT INTO origin_phone_bank (identifier, amount, label) VALUES (?, ?, ?)', { targetId, amount, 'Utalás tőle: ' .. numberOf[src] .. label })
     return { ok = true, bank = bankOf(src) }
+end
+
+rpc.transfer = function(src, d)
+    if not linkedBank() then return legacyTransfer(src, d) end
+    local to, err = bankTarget(d.number)
+    if not to then return { ok = false, error = err } end
+    local r = exports.origin_bank:Mobile(src, 'transfer', { to = to, amount = tonumber(d.amount), note = d.note })
+    if not r or r.error then return { ok = false, error = (r and r.error) or 'Sikertelen utalás.' } end
+    return { ok = true, message = r.message, bank = bankOf(src) }
 end
 
 rpc.bank = function(src) return bankOf(src) end
@@ -1000,6 +1065,13 @@ CreateThread(function()
 end)
 
 exports('GetNumber', function(src) return numberOf[src] end)
+exports('HasPhone', function(src)
+    local x = ESX.GetPlayerFromId(src)
+    if not x then return false end
+    if not invOn() then return true end
+    local items = invItems(src, x)
+    return items ~= nil and #items > 0
+end)
 exports('SendMessage', function(from, to, text) return deliverMessage(tostring(from), tostring(to), tostring(text)) end)
 exports('Notify', function(src, title, text, app) TriggerClientEvent('origin_phone:notify', src, { title = title, text = text, app = app }) end)
 exports('IsInCall', function(src) return inCall[src] ~= nil end)

@@ -17,7 +17,7 @@ CreateThread(function()
             id INT AUTO_INCREMENT PRIMARY KEY,
             username VARCHAR(20) NOT NULL UNIQUE,
             name VARCHAR(40) NOT NULL,
-            password VARCHAR(100) NOT NULL,
+            password VARCHAR(20) NOT NULL,
             avatar VARCHAR(400) NULL,
             bio VARCHAR(120) NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -54,7 +54,7 @@ CreateThread(function()
         CREATE TABLE IF NOT EXISTS origin_phone_mail_accounts (
             id INT AUTO_INCREMENT PRIMARY KEY,
             address VARCHAR(80) NOT NULL UNIQUE,
-            password VARCHAR(100) NOT NULL,
+            password VARCHAR(20) NOT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
         ) DEFAULT CHARSET=utf8mb4
     ]])
@@ -73,76 +73,14 @@ CreateThread(function()
             INDEX (receiver, id), INDEX (sender, id)
         ) DEFAULT CHARSET=utf8mb4
     ]])
-    MySQL.query.await('ALTER TABLE origin_phone_social MODIFY password VARCHAR(100) NOT NULL')
-    MySQL.query.await('ALTER TABLE origin_phone_mail_accounts MODIFY password VARCHAR(100) NOT NULL')
 end)
 
-local K = {
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-}
+local function hash(pw) return tostring(GetHashKey('origin_phone:' .. tostring(pw))) end
 
-local function sha256(msg)
-    local M = 0xffffffff
-    local function rr(x, n) return ((x >> n) | (x << (32 - n))) & M end
-    local h = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 }
-    local len = #msg
-    msg = msg .. '\128' .. string.rep('\0', (55 - len) % 64) .. string.pack('>I8', len * 8)
-    for c = 1, #msg, 64 do
-        local w = {}
-        for i = 0, 15 do w[i] = string.unpack('>I4', msg, c + i * 4) end
-        for i = 16, 63 do
-            local s0 = rr(w[i - 15], 7) ~ rr(w[i - 15], 18) ~ (w[i - 15] >> 3)
-            local s1 = rr(w[i - 2], 17) ~ rr(w[i - 2], 19) ~ (w[i - 2] >> 10)
-            w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & M
-        end
-        local a, b, cc, d, e, f, g, hh = h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8]
-        for i = 0, 63 do
-            local S1 = rr(e, 6) ~ rr(e, 11) ~ rr(e, 25)
-            local ch = (e & f) ~ (~e & g)
-            local t1 = (hh + S1 + ch + K[i + 1] + w[i]) & M
-            local S0 = rr(a, 2) ~ rr(a, 13) ~ rr(a, 22)
-            local mj = (a & b) ~ (a & cc) ~ (b & cc)
-            local t2 = (S0 + mj) & M
-            hh, g, f, e, d, cc, b, a = g, f, e, (d + t1) & M, cc, b, a, (t1 + t2) & M
-        end
-        h[1], h[2], h[3], h[4] = (h[1] + a) & M, (h[2] + b) & M, (h[3] + cc) & M, (h[4] + d) & M
-        h[5], h[6], h[7], h[8] = (h[5] + e) & M, (h[6] + f) & M, (h[7] + g) & M, (h[8] + hh) & M
-    end
-    return ('%08x%08x%08x%08x%08x%08x%08x%08x'):format(table.unpack(h))
-end
-Phone.sha256 = sha256
-
-local function salt()
-    local t = {}
-    for i = 1, 12 do t[i] = ('%x'):format(math.random(0, 15)) end
-    return table.concat(t)
-end
-
-local function hash(pw, s)
-    s = s or salt()
-    local out = tostring(pw or '')
-    for _ = 1, 64 do out = sha256(s .. out) end
-    return 's2$' .. s .. '$' .. out
-end
-
-local function legacyHash(pw) return tostring(GetHashKey('origin_phone:' .. tostring(pw))) end
-
-local function checkPw(stored, pw, upgrade)
-    stored = tostring(stored or '')
-    local s = stored:match('^s2%$(%x+)%$')
-    if s then return hash(pw, s) == stored end
-    if stored ~= '' and stored == legacyHash(pw) then
-        if upgrade then upgrade(hash(pw)) end
-        return true
-    end
-    return false
+local function shotBase()
+    if GetResourceState('origin_screenshot') ~= 'started' then return nil end
+    local ok, b = pcall(function() return exports.origin_screenshot:GetBaseUrl() end)
+    return ok and b or nil
 end
 
 local function validImage(url)
@@ -150,6 +88,8 @@ local function validImage(url)
     if url == '' or #url > 400 then return nil end
     for _, h in ipairs(Config.ImageHosts) do if url:sub(1, #h) == h then return url end end
     if Phone.photoBase and url:sub(1, #Phone.photoBase) == Phone.photoBase then return url end
+    local sb = shotBase()
+    if sb and url:sub(1, #sb) == sb then return url end
     return nil
 end
 Phone.validImage = validImage
@@ -358,6 +298,16 @@ RegisterNetEvent('origin_phone:photoUploaded', function(url)
     savePhoto(src, url)
 end)
 
+RegisterNetEvent('origin_phone:originShot', function()
+    local src = source
+    if Config.Upload ~= 'origin' or not numberOf[src] or not cooldown('p' .. src, 2) then return end
+    if GetResourceState('origin_screenshot') ~= 'started' then return notify(src, 'Kamera', 'A képmentés nem elérhető.') end
+    exports.origin_screenshot:Capture(src, function(err, url)
+        if err then return notify(src, 'Kamera', err) end
+        if numberOf[src] then savePhoto(src, url) end
+    end)
+end)
+
 RegisterNetEvent('origin_phone:uploadTarget', function()
     local src = source
     if not numberOf[src] then return end
@@ -375,13 +325,8 @@ Phone.photoBase = nil
 
 CreateThread(function()
     Wait(2000)
-    local custom = GetConvar('origin_phone_url', '')
     local base = GetConvar('web_baseUrl', '')
-    if custom ~= '' then Phone.photoBase = custom:gsub('/*$', '') .. '/'
-    elseif base ~= '' then Phone.photoBase = 'https://' .. base .. '/' .. GetCurrentResourceName() .. '/photos/' end
-    if not Phone.photoBase and Config.Upload ~= 'discord' then
-        print('^3[origin_phone] A fotók címe nem állapítható meg. Állítsd be: set origin_phone_url "http://IP:PORT/origin_phone/photos"^0')
-    end
+    if base ~= '' then Phone.photoBase = 'https://' .. base .. '/' .. GetCurrentResourceName() .. '/photos/' end
 end)
 
 RegisterNetEvent('origin_phone:serverShot', function()
@@ -395,66 +340,6 @@ RegisterNetEvent('origin_phone:serverShot', function()
         if err then return notify(src, 'Kamera', 'Nem sikerült elmenteni a képet.') end
         savePhoto(src, Phone.photoBase .. name)
     end)
-end)
-
-local B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-local b64map = {}
-for i = 1, 64 do b64map[B64:byte(i)] = i - 1 end
-
-local function b64decode(str)
-    str = str:gsub('[^%w%+/]', '')
-    local parts, buf, bn = {}, {}, 0
-    for i = 1, #str, 4 do
-        local a, b, c, d = str:byte(i, i + 3)
-        local v = (b64map[a] << 18) | ((b and b64map[b] or 0) << 12) | ((c and b64map[c] or 0) << 6) | (d and b64map[d] or 0)
-        bn = bn + 1 buf[bn] = (v >> 16) & 255
-        if c then bn = bn + 1 buf[bn] = (v >> 8) & 255 end
-        if d then bn = bn + 1 buf[bn] = v & 255 end
-        if bn >= 4000 then
-            parts[#parts + 1] = string.char(table.unpack(buf, 1, bn))
-            bn = 0
-        end
-    end
-    if bn > 0 then parts[#parts + 1] = string.char(table.unpack(buf, 1, bn)) end
-    return table.concat(parts)
-end
-
-local shots, shotSeq = {}, 0
-
-RegisterNetEvent('origin_phone:builtinShot', function()
-    local src = source
-    if Config.Upload ~= 'builtin' or not numberOf[src] or not cooldown('p' .. src, 2) then return end
-    if not Phone.photoBase then return notify(src, 'Kamera', 'A képmentés nincs beállítva a szerveren.') end
-    for _, p in pairs(shots) do if p == src then return end end
-    shotSeq = shotSeq + 1
-    local id = shotSeq
-    shots[id] = src
-    TriggerClientEvent('origin_phone:take', src, id)
-    SetTimeout(20000, function()
-        if shots[id] then shots[id] = nil notify(src, 'Kamera', 'Nem sikerült elmenteni a képet.') end
-    end)
-end)
-
-RegisterNetEvent('origin_phone:shotData', function(id, data)
-    local src = source
-    id = tonumber(id) or -1
-    if shots[id] ~= src then return end
-    shots[id] = nil
-    local b64 = type(data) == 'string' and data:match('^data:image/jpeg;base64,(.+)$')
-    if not b64 or #b64 > 2900000 then return notify(src, 'Kamera', 'Nem sikerült elmenteni a képet.') end
-    local bin = b64decode(b64)
-    if bin:sub(1, 3) ~= '\255\216\255' then return notify(src, 'Kamera', 'Hibás képformátum.') end
-    local name = ('%d_%d_%04d.jpg'):format(os.time(), src, math.random(0, 9999))
-    local f = io.open(photoDir .. name, 'wb')
-    if not f then return notify(src, 'Kamera', 'A photos mappa hiányzik a resource-ból.') end
-    f:write(bin)
-    f:close()
-    savePhoto(src, Phone.photoBase .. name)
-end)
-
-AddEventHandler('playerDropped', function()
-    local src = source
-    for id, p in pairs(shots) do if p == src then shots[id] = nil end end
 end)
 
 SetHttpHandler(function(req, res)
@@ -504,8 +389,7 @@ end
 rpc.socialLogin = function(src, d)
     local user = tostring(d.username or ''):lower()
     local row = MySQL.single.await('SELECT id, password FROM origin_phone_social WHERE username = ?', { user })
-    if not cooldown('l' .. src, 2) then return { error = 'Várj egy kicsit.' } end
-    if not row or not checkPw(row.password, d.password, function(h) MySQL.update('UPDATE origin_phone_social SET password = ? WHERE id = ?', { h, row.id }) end) then return { error = 'Hibás felhasználónév vagy jelszó.' } end
+    if not row or row.password ~= hash(d.password) then return { error = 'Hibás felhasználónév vagy jelszó.' } end
     setLogin(numberOf[src], 'social', row.id)
     return { ok = true, account = Phone.socialAccount(numberOf[src]) }
 end
@@ -633,8 +517,7 @@ rpc.mailLogin = function(src, d)
     local address = tostring(d.address or ''):lower()
     if not address:find('@') then address = address .. '@' .. Config.Mail.domain end
     local row = MySQL.single.await('SELECT id, password FROM origin_phone_mail_accounts WHERE address = ?', { address })
-    if not cooldown('l' .. src, 2) then return { error = 'Várj egy kicsit.' } end
-    if not row or not checkPw(row.password, d.password, function(h) MySQL.update('UPDATE origin_phone_mail_accounts SET password = ? WHERE id = ?', { h, row.id }) end) then return { error = 'Hibás cím vagy jelszó.' } end
+    if not row or row.password ~= hash(d.password) then return { error = 'Hibás cím vagy jelszó.' } end
     setLogin(numberOf[src], 'mail', row.id)
     return { ok = true, account = Phone.mailAccount(numberOf[src]) }
 end
